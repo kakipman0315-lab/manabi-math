@@ -154,4 +154,431 @@ newQuestion();
 </script>
 </body>
 </html>
-h
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>まなびAI 数学チャレンジ</title>
+<style>
+body{font-family:sans-serif;text-align:center;background:#edf3ff;padding:14px;margin:0;color:#24324a}
+.card{background:white;padding:20px;border-radius:20px;max-width:520px;margin:15px auto;box-shadow:0 4px 18px #ccd6e8}
+h1{font-size:25px;color:#285bd5}
+h2{font-size:20px}
+button,select,input{font-size:17px;padding:12px;border-radius:10px;border:1px solid #bdcbea;margin:4px}
+button{background:#dce8ff;color:#193c82;border:0;cursor:pointer}
+button:active{transform:scale(.97)}
+.main{background:#2864dc;color:white;width:100%;margin-top:12px}
+.small{font-size:14px}
+#question{font-size:28px;font-weight:bold;margin:25px 0;overflow-wrap:anywhere}
+#answer{width:90%;box-sizing:border-box;font-size:23px;text-align:center}
+#message{min-height:35px;font-weight:bold}
+.keys{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:10px}
+.keys button{padding:12px 2px;font-size:19px}
+.hidden{display:none}
+.stat{display:flex;justify-content:space-around;flex-wrap:wrap;font-weight:bold}
+#confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:10}
+.piece{position:absolute;top:-20px;width:10px;height:15px;animation:fall 1.7s linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+li{text-align:left;margin:7px}
+</style>
+</head>
+<body>
+<div id="confetti"></div>
+
+<div class="card" id="home">
+<h1>🧮 まなびAI 数学チャレンジ</h1>
+<p>楽しく数学に挑戦しよう！</p>
+<h2>レベルを選ぼう</h2>
+<select id="level">
+<option value="beginner">初級（小学校中心）</option>
+<option value="middle">中級（中学校中心）</option>
+<option value="advanced">上級（高校中心）</option>
+</select>
+<h2>チャレンジ設定</h2>
+<p>制限時間</p>
+<select id="time">
+<option value="60">60秒</option>
+<option value="120">120秒</option>
+<option value="180">180秒</option>
+<option value="0">時間制限なし</option>
+</select>
+<p>問題数</p>
+<select id="count">
+<option value="10">10問</option>
+<option value="20">20問</option>
+<option value="30">30問</option>
+</select>
+<button class="main" onclick="startGame()">ゲームスタート！</button>
+</div>
+
+<div class="card hidden" id="game">
+<div class="stat">
+<span>⭐ 正解：<span id="score">0</span></span>
+<span>⏱️ 残り：<span id="timer">60</span></span>
+<span>問題：<span id="number">1</span></span>
+</div>
+<div id="question"></div>
+<input id="answer" placeholder="答えを入力" autocomplete="off">
+<div class="keys" id="keys"></div>
+<button class="main" onclick="checkAnswer()">答え合わせ！</button>
+<p id="message"></p>
+<button onclick="clearAnswer()">入力を消す</button>
+</div>
+
+<div class="card hidden" id="result">
+<h1>🏆 チャレンジ結果</h1>
+<h2 id="resultText"></h2>
+<p id="resultDetail"></p>
+<h2>間違えた問題のやり直し</h2>
+<div id="retryArea"></div>
+<button class="main" id="retryButton" onclick="startRetry()">間違えた問題に挑戦！</button>
+<h2>🏅 端末内ランキング</h2>
+<ol id="ranking"></ol>
+<button class="main" onclick="showHome()">ホームに戻る</button>
+</div>
+
+<script>
+let score=0,number=0,total=10,timeLeft=60,timerId=null;
+let current=null,missed=[],retryMode=false,retryList=[],retryIndex=0;
+let gameLevel="beginner",gameActive=false;
+const $=id=>document.getElementById(id);
+
+const symbols=["(",")","x","²","+","−","×","÷","%","1","2","3","4","5","6","7","8","9","0",".","⌫","C"];
+symbols.forEach(s=>{
+ const b=document.createElement("button");
+ b.textContent=s;
+ b.onclick=()=>{
+  const input=$("answer");
+  if(s==="⌫")input.value=input.value.slice(0,-1);
+  else if(s==="C")input.value="";
+  else input.value+=s;
+  input.focus();
+ };
+ $("keys").appendChild(b);
+});
+
+function rand(n){return Math.floor(Math.random()*n)}
+function makeQuestion(){
+ let a,b,q,ans,ex;
+ if(gameLevel==="beginner"){
+  a=rand(30)+1;b=rand(20)+1;
+  const op=["+","−","×","÷"][rand(4)];
+  if(op==="+"){q=`${a} + ${b} = ?`;ans=String(a+b);ex=`${a}+${b}=${a+b}`;}
+  if(op==="−"){if(b>a)[a,b]=[b,a];q=`${a} − ${b} = ?`;ans=String(a-b);ex=`${a}-${b}=${a-b}`;}
+  if(op==="×"){q=`${a} × ${b} = ?`;ans=String(a*b);ex=`${a}×${b}=${a*b}`;}
+  if(op==="÷"){let answer=rand(10)+1;b=rand(10)+1;a=answer*b;q=`${a} ÷ ${b} = ?`;ans=String(answer);ex=`${a}÷${b}=${answer}`;}
+ }else if(gameLevel==="middle"){
+  if(rand(2)===0){
+   a=rand(9)+2;b=rand(15)-7;
+   q=`${a}x + ${b*a} = ${a*rand(5)+b*a} を解こう（x = ?）`;
+   let x=rand(5);q=`${a}x + ${b} = ${a*x+b} を解こう（x = ?）`;
+   ans=String(x);ex=`x=${x}`;
+  }else{
+   a=rand(9)+2;b=rand(9)+2;
+   q=`${a} × ${b} + ${rand(10)} = ?`;
+   ans=String(a*b+Number(q.match(/\d+$/)[0]));ex=`${a}×${b}を先に計算するよ。答えは${ans}`;
+  }
+ }else{
+  a=rand(9)+1;b=rand(9)+1;
+  const sum=a+b,product=a*b;
+  q=`x² + ${sum}x + ${product} を因数分解しよう！`;
+  ans=`(x+${a})(x+${b})`;
+  ex=`(${ans.slice(1,-1)})`;
+ }
+ return {q,ans,ex};
+}
+
+function startGame(){
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>まなびAI 数学チャレンジ</title>
+<style>
+body{font-family:sans-serif;text-align:center;background:#edf3ff;padding:14px;margin:0;color:#24324a}
+.card{background:white;padding:20px;border-radius:20px;max-width:520px;margin:15px auto;box-shadow:0 4px 18px #ccd6e8}
+h1{font-size:25px;color:#285bd5}
+h2{font-size:20px}
+button,select,input{font-size:17px;padding:12px;border-radius:10px;border:1px solid #bdcbea;margin:4px}
+button{background:#dce8ff;color:#193c82;border:0;cursor:pointer}
+button:active{transform:scale(.97)}
+.main{background:#2864dc;color:white;width:100%;margin-top:12px}
+.small{font-size:14px}
+#question{font-size:28px;font-weight:bold;margin:25px 0;overflow-wrap:anywhere}
+#answer{width:90%;box-sizing:border-box;font-size:23px;text-align:center}
+#message{min-height:35px;font-weight:bold}
+.keys{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:10px}
+.keys button{padding:12px 2px;font-size:19px}
+.hidden{display:none}
+.stat{display:flex;justify-content:space-around;flex-wrap:wrap;font-weight:bold}
+#confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:10}
+.piece{position:absolute;top:-20px;width:10px;height:15px;animation:fall 1.7s linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+li{text-align:left;margin:7px}
+</style>
+</head>
+<body>
+<div id="confetti"></div>
+
+<div class="card" id="home">
+<h1>🧮 まなびAI 数学チャレンジ</h1>
+<p>楽しく数学に挑戦しよう！</p>
+<h2>レベルを選ぼう</h2>
+<select id="level">
+<option value="beginner">初級（小学校中心）</option>
+<option value="middle">中級（中学校中心）</option>
+<option value="advanced">上級（高校中心）</option>
+</select>
+<h2>チャレンジ設定</h2>
+<p>制限時間</p>
+<select id="time">
+<option value="60">60秒</option>
+<option value="120">120秒</option>
+<option value="180">180秒</option>
+<option value="0">時間制限なし</option>
+</select>
+<p>問題数</p>
+<select id="count">
+<option value="10">10問</option>
+<option value="20">20問</option>
+<option value="30">30問</option>
+</select>
+<button class="main" onclick="startGame()">ゲームスタート！</button>
+</div>
+
+<div class="card hidden" id="game">
+<div class="stat">
+<span>⭐ 正解：<span id="score">0</span></span>
+<span>⏱️ 残り：<span id="timer">60</span></span>
+<span>問題：<span id="number">1</span></span>
+</div>
+<div id="question"></div>
+<input id="answer" placeholder="答えを入力" autocomplete="off">
+<div class="keys" id="keys"></div>
+<button class="main" onclick="checkAnswer()">答え合わせ！</button>
+<p id="message"></p>
+<button onclick="clearAnswer()">入力を消す</button>
+</div>
+
+<div class="card hidden" id="result">
+<h1>🏆 チャレンジ結果</h1>
+<h2 id="resultText"></h2>
+<p id="resultDetail"></p>
+<h2>間違えた問題のやり直し</h2>
+<div id="retryArea"></div>
+<button class="main" id="retryButton" onclick="startRetry()">間違えた問題に挑戦！</button>
+<h2>🏅 端末内ランキング</h2>
+<ol id="ranking"></ol>
+<button class="main" onclick="showHome()">ホームに戻る</button>
+</div>
+
+<script>
+let score=0,number=0,total=10,timeLeft=60,timerId=null;
+let current=null,missed=[],retryMode=false,retryList=[],retryIndex=0;
+let gameLevel="beginner",gameActive=false;
+const $=id=>document.getElementById(id);
+
+const symbols=["(",")","x","²","+","−","×","÷","%","1","2","3","4","5","6","7","8","9","0",".","⌫","C"];
+symbols.forEach(s=>{
+ const b=document.createElement("button");
+ b.textContent=s;
+ b.onclick=()=>{
+  const input=$("answer");
+  if(s==="⌫")input.value=input.value.slice(0,-1);
+  else if(s==="C")input.value="";
+  else input.value+=s;
+  input.focus();
+ };
+ $("keys").appendChild(b);
+});
+
+function rand(n){return Math.floor(Math.random()*n)}
+function makeQuestion(){
+ let a,b,q,ans,ex;
+ if(gameLevel==="beginner"){
+  a=rand(30)+1;b=rand(20)+1;
+  const op=["+","−","×","÷"][rand(4)];
+  if(op==="+"){q=`${a} + ${b} = ?`;ans=String(a+b);ex=`${a}+${b}=${a+b}`;}
+  if(op==="−"){if(b>a)[a,b]=[b,a];q=`${a} − ${b} = ?`;ans=String(a-b);ex=`${a}-${b}=${a-b}`;}
+  if(op==="×"){q=`${a} × ${b} = ?`;ans=String(a*b);ex=`${a}×${b}=${a*b}`;}
+  if(op==="÷"){let answer=rand(10)+1;b=rand(10)+1;a=answer*b;q=`${a} ÷ ${b} = ?`;ans=String(answer);ex=`${a}÷${b}=${answer}`;}
+ }else if(gameLevel==="middle"){
+  if(rand(2)===0){
+   a=rand(9)+2;b=rand(15)-7;
+   q=`${a}x + ${b*a} = ${a*rand(5)+b*a} を解こう（x = ?）`;
+   let x=rand(5);q=`${a}x + ${b} = ${a*x+b} を解こう（x = ?）`;
+   ans=String(x);ex=`x=${x}`;
+  }else{
+   a=rand(9)+2;b=rand(9)+2;
+   q=`${a} × ${b} + ${rand(10)} = ?`;
+   ans=String(a*b+Number(q.match(/\d+$/)[0]));ex=`${a}×${b}を先に計算するよ。答えは${ans}`;
+  }
+ }else{
+  a=rand(9)+1;b=rand(9)+1;
+  const sum=a+b,product=a*b;
+  q=`x² + ${sum}x + ${product} を因数分解しよう！`;
+  ans=`(x+${a})(x+${b})`;
+  ex=`(${ans.slice(1,-1)})`;
+ }
+ return {q,ans,ex};
+}
+
+function startGame(){
+ gameLevel=$("level").value;
+ total=Number($("count").value);
+ timeLeft=Number($("time").value);
+ score=0;number=0;missed=[];retryMode=false;gameActive=true;
+ $("home").classList.add("hidden");
+ $("result").classList.add("hidden");
+ $("game").classList.remove("hidden");
+ $("score").textContent=0;
+ $("timer").textContent=timeLeft===0?"∞":timeLeft;
+ nextQuestion();
+ clearInterval(timerId);
+ if(timeLeft>0){
+  timerId=setInterval(()=>{
+   if(!gameActive)return;
+   timeLeft--;
+   $("timer").textContent=timeLeft;
+   if(timeLeft<=0)finishGame();
+  },1000);
+ }
+}
+
+function nextQuestion(){
+ if(!gameActive)return;
+ if(!retryMode&&number>=total){finishGame();return;}
+ if(retryMode&&retryIndex>=retryList.length){finishRetry();return;}
+ current=retryMode?retryList[retryIndex]:makeQuestion();
+ if(!retryMode)number++;
+ $("number").textContent=retryMode?`${retryIndex+1}/${retryList.length}`:`${number}/${total}`;
+ $("question").textContent=current.q;
+ $("answer").value="";
+ $("message").textContent="";
+ $("answer").focus();
+}
+
+function normalize(s){
+ return s.replace(/\s/g,"").replace(/−/g,"-").replace(/＋/g,"+").replace(/×/g,"*").replace(/÷/g,"/");
+}
+function isCorrect(user,expected){
+ user=normalize(user);
+ expected=normalize(expected);
+ if(user===expected)return true;
+ if(gameLevel==="advanced"){
+  const m=user.match(/^\(x([+-]\d+)\)\(x([+-]\d+)\)$/);
+  const e=expected.match(/^\(x\+(\d+)\)\(x\+(\d+)\)$/);
+  if(m&&e){
+   const u=[Number(m[1]),Number(m[2])].sort((a,b)=>a-b);
+   const v=[Number(e[1]),Number(e[2])].sort((a,b)=>a-b);
+   return u[0]===v[0]&&u[1]===v[1];
+  }
+ }
+ return false;
+}
+function checkAnswer(){
+ if(!gameActive||!current)return;
+ const user=$("answer").value;
+ if(!user.trim()){$("message").textContent="答えを入力してね！";return;}
+ if(isCorrect(user,current.ans)){
+  $("message").textContent="🎉 正解！！すごい！！";
+  if(!retryMode){score++;$("score").textContent=score;}
+  celebrate();
+  setTimeout(()=>{if(gameActive){if(retryMode)retryIndex++;nextQuestion();}},900);
+ }else{
+  $("message").textContent="おしい！もう一度考えてみよう！";
+  if(!retryMode)missed.push(current);
+ }
+}
+function clearAnswer(){$("answer").value="";$("answer").focus();}
+$("answer").addEventListener("keydown",e=>{if(e.key==="Enter")checkAnswer();});
+
+function celebrate(){
+ const area=$("confetti");
+ for(let i=0;i<65;i++){
+  const p=document.createElement("div");
+  p.className="piece";
+  p.style.left=Math.random()*100+"%";
+  p.style.background=["#ff5252","#ffca28","#42a5f5","#66bb6a","#ab47bc"][rand(5)];
+  p.style.animationDelay=Math.random()*.5+"s";
+  area.appendChild(p);
+  setTimeout(()=>p.remove(),2300);
+ }
+}
+function finishGame(){
+ if(!gameActive)return;
+ gameActive=false;clearInterval(timerId);
+ $("game").classList.add("hidden");
+ $("result").classList.remove("hidden");
+ $("resultText").textContent=`${score}問正解！`;
+ $("resultDetail").textContent=`全${number}問中、${score}問正解！`;
+ $("retryArea").textContent=missed.length?`${missed.length}問の間違いがあるよ。`:"全問正解！すばらしい！";
+ $("retryButton").classList.toggle("hidden",missed.length===0);
+ saveRanking(score);
+ showRanking();
+}
+function startRetry(){
+ retryList=missed.slice();retryIndex=0;retryMode=true;gameActive=true;
+ $("result").classList.add("hidden");$("game").classList.remove("hidden");
+ $("timer").textContent="やり直し";
+ nextQuestion();
+}
+function finishRetry(){
+ gameActive=false;
+ $("game").classList.add("hidden");$("result").classList.remove("hidden");
+ $("retryArea").textContent="やり直し終了！よく頑張ったね！";
+ $("retryButton").classList.add("hidden");
+}
+function saveRanking(points){
+ let list=[];
+ try{list=JSON.parse(localStorage.getItem("mathRanking")||"[]");}catch(e){}
+ list.push({score:points,date:new Date().toLocaleDateString("ja-JP")});
+ list.sort((a,b)=>b.score-a.score);
+ localStorage.setItem("mathRanking",JSON.stringify(list.slice(0,10)));
+}
+function showRanking(){
+ let list=[];
+ try{list=JSON.parse(localStorage.getItem("mathRanking")||"[]");}catch(e){}
+ $("ranking").innerHTML="";
+ list.forEach(x=>{
+  const li=document.createElement("li");
+  li.textContent=`${x.score}問正解（${x.date}）`;
+  $("ranking").appendChild(li);
+ });
+ if(!list.length)$("ranking").textContent="まだ記録がないよ";
+}
+function showHome(){
+ clearInterval(timerId);gameActive=false;
+ $("result").classList.add("hidden");$("home").classList.remove("hidden");
+}
+</script>
+</body>
+</html>
+
+ gameLevel=$("level").value;
+ total=Number($("count").value);
+ timeLeft=Number($("time").value);
+ score=0;number=0;missed=[];retryMode=false;gameActive=true;
+ $("home").classList.add("hidden");
+ $("result").classList.add("hidden");
+ $("game").classList.remove("hidden");
+ $("score").textContent=0;
+ $("timer").textContent=timeLeft===0?"∞":timeLeft;
+ nextQuestion();
+ clearInterval(timerId);
+ if(timeLeft>0){
+  timerId=setInterval(()=>{
+   if(!gameActive)return;
+   timeLeft--;
+   $("timer").textContent=timeLeft;
+   if(timeLeft<=0)finishGame();
+  },1000);
+ }
+}
+
+function nextQuestion(){
+ if(!gameActive)return;
+
